@@ -89,6 +89,44 @@
     currentPlace = { ...place, ...loc };
     paint();
   }
+  function getBrowserPosition() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('Location is not supported by this browser.'));
+      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 10000, maximumAge: 15 * 60 * 1000 });
+    });
+  }
+  async function useMyLocation(showMessage = true) {
+    let position;
+    try {
+      position = await getBrowserPosition();
+    } catch (error) {
+      if (showMessage) say(error.code === 1 ? 'Allow location access in your browser to use this feature.' : 'Could not detect your location. Search for a city instead.');
+      throw error;
+    }
+    currentPlace = {
+      name: 'Your location', region: '', country: '',
+      latitude: position.coords.latitude, longitude: position.coords.longitude,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'auto'
+    };
+    try {
+      await fetchWeather(currentPlace);
+      if (showMessage) say('Showing weather for your location');
+    } catch (error) {
+      if (showMessage) say(error.message);
+      throw error;
+    }
+  }
+  async function loadInitialWeather() {
+    try {
+      await useMyLocation(false);
+    } catch (locationError) {
+      currentPlace = defaults[2];
+      try {
+        await fetchWeather(currentPlace);
+        if (locationError.code === 1) say('Location access is off; showing San Francisco.');
+      } catch (error) { say(error.message); }
+    }
+  }
   function paint() {
     if (!currentWeather) return;
     if (currentPage === 'home') paintHome();
@@ -327,6 +365,7 @@
     const unitButton = event.target.closest('[data-unit]');
     if (unitButton) { updateUnits(unitButton.dataset.unit); return; }
     if (event.target.closest('#mobile-menu')) { $('#sidebar').classList.toggle('open'); return; }
+    if (event.target.closest('#location-button')) { useMyLocation(true).catch(() => {}); return; }
     if (event.target.closest('#refresh-button')) {
       try { await fetchWeather(currentPlace); say('Forecast refreshed'); } catch (e) { say(e.message); }
       return;
@@ -396,6 +435,6 @@
   $$('.unit-toggle button').forEach(b => b.classList.toggle('selected', b.dataset.unit === unit));
   $('#today-label').textContent = dateLabel(new Date());
   writeSaved();
-  fetchWeather(defaults[2]).catch(error => { say(error.message); });
+  loadInitialWeather();
 })();
 
