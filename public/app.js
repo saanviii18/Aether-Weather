@@ -44,15 +44,27 @@
   function readSaved() {
     try {
       const raw = localStorage.getItem('aether-cities');
-      if (raw === null) return defaults;
+      if (raw === null) return [];
       const stored = JSON.parse(raw);
-      return Array.isArray(stored) ? stored : defaults;
-    } catch { return defaults; }
+      if (!Array.isArray(stored)) return [];
+      return stored.filter(place => !defaults.some(seed => seed.name === place.name && seed.latitude === place.latitude && seed.longitude === place.longitude));
+    } catch { return []; }
   }
   function writeSaved() {
     localStorage.setItem('aether-cities', JSON.stringify(savedCities));
     const badge = $('#city-count');
     if (badge) badge.textContent = savedCities.length;
+  }
+  function rememberCurrentLocation() {
+    if (currentPlace?.latitude == null || currentPlace?.longitude == null) return;
+    const index = savedCities.findIndex(place =>
+      (place.name.toLowerCase() === currentPlace.name.toLowerCase() && (place.countryCode || '') === (currentPlace.countryCode || '')) ||
+      (Math.abs(place.latitude - currentPlace.latitude) < 0.02 && Math.abs(place.longitude - currentPlace.longitude) < 0.02)
+    );
+    if (index < 0) savedCities.unshift({ ...currentPlace });
+    else savedCities[index] = { ...currentPlace };
+    writeSaved();
+    if (currentPage === 'cities') paintCities();
   }
   function say(message) {
     const toast = $('#toast');
@@ -70,7 +82,7 @@
     if (region && country === 'United States') return place.name + ', ' + (region === 'California' ? 'CA' : region === 'New York' ? 'NY' : region === 'Washington' ? 'WA' : region.slice(0, 2).toUpperCase());
     return place.name + (region ? ', ' + region : '');
   }
-  async function fetchWeather(place) {
+  async function fetchForecast(place) {
     const params = new URLSearchParams({
       latitude: String(place.latitude), longitude: String(place.longitude), timezone: place.timezone || 'auto',
       forecast_days: '10',
@@ -82,11 +94,14 @@
     const response = await fetch('https://api.open-meteo.com/v1/forecast?' + params);
     if (!response.ok) throw new Error('Weather data is temporarily unavailable. Please try again shortly.');
     const data = await response.json();
-    currentWeather = {
+    return {
       location: { name: place.name, country: place.country || '', countryCode: place.countryCode || '', region: place.region || place.admin1 || '', latitude: place.latitude, longitude: place.longitude, timezone: data.timezone },
       current: data.current, hourly: data.hourly, daily: data.daily,
       units: { temperature: '°F', wind: 'mph', precipitation: 'in' }
     };
+  }
+  async function fetchWeather(place) {
+    currentWeather = await fetchForecast(place);
     const loc = currentWeather.location;
     currentPlace = { ...place, ...loc };
     paint();
@@ -135,6 +150,7 @@
     };
     try {
       await fetchWeather(currentPlace);
+      rememberCurrentLocation();
       if (showMessage) say('Showing weather for your location');
     } catch (error) {
       if (showMessage) say(error.message);
@@ -149,6 +165,7 @@
       setUnitForCountry(currentPlace.countryCode);
       try {
         await fetchWeather(currentPlace);
+        rememberCurrentLocation();
         if (locationError.code === 1) say('Location access is off; showing San Francisco.');
       } catch (error) { say(error.message); }
     }
@@ -336,15 +353,14 @@
       const days = forecast ? renderCityDays(forecast) : '<div class="city-day">Loading…</div>'.repeat(3);
       return '<article class="city-card ' + (active ? 'current' : '') + '" data-city-identity="' + identity + '"><div class="city-card-top"><div><h3>' + esc(place.name) + '</h3><small>' + esc(place.region || place.admin1 || place.country || '') + '</small></div><button class="remove-city" data-remove="' + i + '" aria-label="Remove ' + esc(place.name) + '">×</button></div><div class="city-temp">' + temperature + '</div><div class="city-weather"><span class="weather-mini">' + icon + '</span><span>' + condition + '</span></div><div class="city-card-bottom"><span>H ' + high + '</span><span>L ' + low + '</span><button class="text-link" data-city-index="' + i + '">View forecast →</button></div><div class="city-mini-forecast">' + days + '</div></article>';
     }).join('');
-    content.innerHTML = titleBlock('Saved cities', 'Keep an eye on the places that feel like home.', 'YOUR PLACES') + '<div class="city-toolbar"><span class="muted">' + savedCities.length + ' places saved · 3-day city comparison</span><button class="outline-button" id="add-city">＋ Add a city</button></div><div class="city-cards">' + cards + '<div class="add-city-card"><div><span class="plus">＋</span><button id="add-city-secondary">Add another city</button></div></div></div>';
+    content.innerHTML = '<div class="city-title-row">' + titleBlock('Saved cities', 'Keep an eye on the places that feel like home.', 'YOUR PLACES') + '<button class="outline-button" id="add-city">＋ Add city</button></div><div class="city-toolbar"><span class="muted">' + savedCities.length + (savedCities.length === 1 ? ' place saved' : ' places saved') + '</span></div><div class="city-cards">' + cards + '</div>';
     savedCities.forEach(place => loadCityCard(place));
   }
   async function loadCityCard(place) {
     const identity = String(place.latitude) + ',' + String(place.longitude);
     if (cityForecastCache.has(identity)) { updateCityCard(identity, cityForecastCache.get(identity)); return; }
     if (!cityForecastPending.has(identity)) {
-      const params = new URLSearchParams({ lat: place.latitude, lon: place.longitude, q: place.name });
-      cityForecastPending.set(identity, fetch('/api/weather?' + params).then(r => { if (!r.ok) throw new Error('Unavailable'); return r.json(); }).then(data => { cityForecastCache.set(identity, data); return data; }).catch(() => null).finally(() => cityForecastPending.delete(identity)));
+      cityForecastPending.set(identity, fetchForecast(place).then(data => { cityForecastCache.set(identity, data); return data; }).catch(() => null).finally(() => cityForecastPending.delete(identity)));
     }
     const data = await cityForecastPending.get(identity);
     if (data) updateCityCard(identity, data);
