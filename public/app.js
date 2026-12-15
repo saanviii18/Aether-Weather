@@ -5,9 +5,9 @@
   const homeMarkup = content.innerHTML;
   const pages = { home: 'Overview', forecast: 'Forecast', radar: 'Radar map', planner: 'AI planner', cities: 'Saved cities' };
   const defaults = [
-    { name: 'New York', region: 'New York', country: 'United States', latitude: 40.7128, longitude: -74.006 },
-    { name: 'Seattle', region: 'Washington', country: 'United States', latitude: 47.6062, longitude: -122.3321 },
-    { name: 'San Francisco', region: 'California', country: 'United States', latitude: 37.7749, longitude: -122.4194 }
+    { name: 'New York', region: 'New York', country: 'United States', countryCode: 'US', latitude: 40.7128, longitude: -74.006 },
+    { name: 'Seattle', region: 'Washington', country: 'United States', countryCode: 'US', latitude: 47.6062, longitude: -122.3321 },
+    { name: 'San Francisco', region: 'California', country: 'United States', countryCode: 'US', latitude: 37.7749, longitude: -122.4194 }
   ];
   const weatherCodes = {
     0: ['Clear sky', '☀'], 1: ['Mostly clear', '🌤'], 2: ['Partly cloudy', '⛅'], 3: ['Overcast', '☁'],
@@ -17,9 +17,8 @@
     77: ['Snow grains', '❄'], 80: ['Passing showers', '🌦'], 81: ['Showers', '🌧'], 82: ['Heavy showers', '🌧'],
     85: ['Snow showers', '🌨'], 86: ['Heavy snow showers', '🌨'], 95: ['Thunderstorms', '⛈'], 96: ['Thunder & hail', '⛈'], 99: ['Thunder & hail', '⛈']
   };
-  const fahrenheitRegions = new Set(['US', 'BS', 'BZ', 'KY', 'PW', 'LR']);
-  const browserRegion = (navigator.language || '').split('-')[1]?.toUpperCase();
-  let unit = localStorage.getItem('aether-unit') || (fahrenheitRegions.has(browserRegion) ? 'F' : 'C');
+  const fahrenheitCountries = new Set(['US', 'BS', 'BZ', 'KY', 'PW', 'LR', 'MM']);
+  let unit = localStorage.getItem('aether-unit') || 'C';
   let currentPage = 'home';
   let currentWeather = null;
   const cityForecastCache = new Map();
@@ -84,7 +83,7 @@
     if (!response.ok) throw new Error('Weather data is temporarily unavailable. Please try again shortly.');
     const data = await response.json();
     currentWeather = {
-      location: { name: place.name, country: place.country || '', region: place.region || place.admin1 || '', latitude: place.latitude, longitude: place.longitude, timezone: data.timezone },
+      location: { name: place.name, country: place.country || '', countryCode: place.countryCode || '', region: place.region || place.admin1 || '', latitude: place.latitude, longitude: place.longitude, timezone: data.timezone },
       current: data.current, hourly: data.hourly, daily: data.daily,
       units: { temperature: '°F', wind: 'mph', precipitation: 'in' }
     };
@@ -98,6 +97,11 @@
       navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     });
   }
+  function setUnitForCountry(countryCode) {
+    if (localStorage.getItem('aether-unit')) return;
+    unit = fahrenheitCountries.has(String(countryCode || '').toUpperCase()) ? 'F' : 'C';
+    $$('.unit-toggle button').forEach(button => button.classList.toggle('selected', button.dataset.unit === unit));
+  }
   async function reverseGeocode(latitude, longitude) {
     const key = Math.round(latitude * 1000) + ',' + Math.round(longitude * 1000);
     if (reverseLocationCache.has(key)) return reverseLocationCache.get(key);
@@ -108,7 +112,7 @@
       const data = await response.json();
       const place = {
         name: data.city || data.locality || data.principalSubdivision || 'Your location',
-        region: data.principalSubdivision || '', country: data.countryName || ''
+        region: data.principalSubdivision || '', country: data.countryName || '', countryCode: data.countryCode || ''
       };
       reverseLocationCache.set(key, place);
       return place;
@@ -123,6 +127,7 @@
       throw error;
     }
     const placeName = await reverseGeocode(position.coords.latitude, position.coords.longitude);
+    setUnitForCountry(placeName?.countryCode);
     currentPlace = {
       name: placeName?.name || 'Your location', region: placeName?.region || '', country: placeName?.country || '',
       latitude: position.coords.latitude, longitude: position.coords.longitude,
@@ -141,6 +146,7 @@
       await useMyLocation(false);
     } catch (locationError) {
       currentPlace = defaults[2];
+      setUnitForCountry(currentPlace.countryCode);
       try {
         await fetchWeather(currentPlace);
         if (locationError.code === 1) say('Location access is off; showing San Francisco.');
@@ -367,7 +373,7 @@
       const response = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + params);
       if (!response.ok) throw new Error('Search unavailable');
       const data = await response.json();
-      const places = (data.results || []).map(p => ({ name: p.name, latitude: p.latitude, longitude: p.longitude, country: p.country, admin1: p.admin1, timezone: p.timezone }));
+      const places = (data.results || []).map(p => ({ name: p.name, latitude: p.latitude, longitude: p.longitude, country: p.country, countryCode: p.country_code, admin1: p.admin1, timezone: p.timezone }));
       box.innerHTML = places.map((p, i) => '<button class="search-result" data-search-place="' + i + '"><span>⌖</span><span><b>' + esc(p.name) + '</b><small>' + esc([p.admin1, p.country].filter(Boolean).join(', ')) + '</small></span></button>').join('') || '<div style="padding:12px;color:#8c9690;font-size:11px">No places found.</div>';
       box._places = places;
       box.classList.remove('hidden');
@@ -401,6 +407,7 @@
     if (searchResult) {
       const place = $('#search-results')._places[Number(searchResult.dataset.searchPlace)];
       $('#search-results').classList.add('hidden'); $('#city-search').value = '';
+      setUnitForCountry(place.countryCode);
       if (pendingAddCity) {
         pendingAddCity = false;
         if (!savedCities.some(c => c.name.toLowerCase() === place.name.toLowerCase())) savedCities.unshift(place);
@@ -415,7 +422,7 @@
     const remove = event.target.closest('[data-remove]');
     if (remove) { savedCities.splice(Number(remove.dataset.remove), 1); writeSaved(); paintCities(); say('City removed'); return; }
     const cityLink = event.target.closest('[data-city-index]');
-    if (cityLink) { const place = savedCities[Number(cityLink.dataset.cityIndex)]; currentPlace = place; go('home'); try { await fetchWeather(place); } catch (e) { say(e.message); } return; }
+    if (cityLink) { const place = savedCities[Number(cityLink.dataset.cityIndex)]; setUnitForCountry(place.countryCode); currentPlace = place; go('home'); try { await fetchWeather(place); } catch (e) { say(e.message); } return; }
     if (event.target.closest('#add-city, #add-city-secondary')) { pendingAddCity = true; $('#city-search').focus(); say('Search for a city above to add it'); return; }
     const prompt = event.target.closest('[data-prompt]');
     if (prompt) {
