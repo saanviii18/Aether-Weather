@@ -47,8 +47,21 @@ export class AiService {
       throw new GatewayTimeoutException('The AI planner could not be reached. Please try again shortly.');
     }
     if (!response.ok) {
-      // Never return provider details or credentials to the browser.
-      throw new ServiceUnavailableException('The AI planner is temporarily unavailable. Please check the server AI configuration.');
+      let providerCode = '';
+      try {
+        const details = await response.json() as { error?: { code?: string; type?: string } };
+        providerCode = details.error?.code || details.error?.type || '';
+      } catch { /* Keep the public message safe even if the provider response is not JSON. */ }
+      // Return a safe, actionable explanation without exposing the key or provider payload.
+      if (response.status === 401) throw new ServiceUnavailableException('OpenAI rejected the API key. Check that OPENAI_API_KEY in Render is correct and active.');
+      if (response.status === 403) throw new ServiceUnavailableException('This OpenAI API project does not have access to the selected model. Check its project and model access.');
+      if (response.status === 404) throw new ServiceUnavailableException('The configured AI model was not found. Check OPENAI_MODEL in Render or remove it to use the default.');
+      if (response.status === 429 && ['insufficient_quota', 'credit_balance_exhausted'].includes(providerCode)) {
+        throw new ServiceUnavailableException('Your OpenAI API account has no available API credits or billing setup. Check API billing, add credits if needed, then try again.');
+      }
+      if (response.status === 429) throw new ServiceUnavailableException('The OpenAI API rate limit was reached. Wait a minute and try again.');
+      console.warn(`AI provider request failed with HTTP ${response.status} (${providerCode || 'unknown'}).`);
+      throw new ServiceUnavailableException('The AI planner is temporarily unavailable. Please try again later.');
     }
     const result = await response.json() as { output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
     const plan = result.output?.flatMap(item => item.content || []).find(item => item.type === 'output_text')?.text?.trim();
