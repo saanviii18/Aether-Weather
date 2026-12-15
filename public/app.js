@@ -21,7 +21,7 @@
     85: ['Snow showers', '🌨'], 86: ['Heavy snow showers', '🌨'], 95: ['Thunderstorms', '⛈'], 96: ['Thunder & hail', '⛈'], 99: ['Thunder & hail', '⛈']
   };
   const fahrenheitCountries = new Set(['US', 'BS', 'BZ', 'KY', 'PW', 'LR', 'MM']);
-  let unit = localStorage.getItem('aether-unit') || 'C';
+  let unit = localStorage.getItem('aether-unit') === 'F' ? 'F' : 'C';
   let currentPage = 'home';
   let currentWeather = null;
   const cityForecastCache = new Map();
@@ -50,7 +50,20 @@
       if (raw === null) return [];
       const stored = JSON.parse(raw);
       if (!Array.isArray(stored)) return [];
-      return stored.filter(place => !defaults.some(seed => seed.name === place.name && seed.latitude === place.latitude && seed.longitude === place.longitude));
+      return stored.filter(place => place && typeof place === 'object' && typeof place.name === 'string' && place.name.trim() &&
+        Number.isFinite(Number(place.latitude)) && Number(place.latitude) >= -90 && Number(place.latitude) <= 90 &&
+        Number.isFinite(Number(place.longitude)) && Number(place.longitude) >= -180 && Number(place.longitude) <= 180)
+        .filter(place => !defaults.some(seed => seed.name === place.name && seed.latitude === Number(place.latitude) && seed.longitude === Number(place.longitude)))
+        .slice(0, 12)
+        .map(place => ({
+          name: place.name.trim().slice(0, 80),
+          region: typeof place.region === 'string' ? place.region.slice(0, 80) : '',
+          admin1: typeof place.admin1 === 'string' ? place.admin1.slice(0, 80) : '',
+          country: typeof place.country === 'string' ? place.country.slice(0, 80) : '',
+          countryCode: typeof place.countryCode === 'string' && /^[A-Za-z]{2}$/.test(place.countryCode) ? place.countryCode.toUpperCase() : '',
+          latitude: Number(place.latitude), longitude: Number(place.longitude),
+          timezone: typeof place.timezone === 'string' && /^[A-Za-z0-9_+\/-]{1,64}$/.test(place.timezone) ? place.timezone : 'auto',
+        }));
     } catch { return []; }
   }
   function writeSaved() {
@@ -359,7 +372,7 @@
       const high = forecast ? formatTemp(forecast.daily.temperature_2m_max[0]) : '—';
       const low = forecast ? formatTemp(forecast.daily.temperature_2m_min[0]) : '—';
       const days = forecast ? renderCityDays(forecast) : '<div class="city-day">Loading…</div>'.repeat(3);
-      return '<article class="city-card ' + (active ? 'current' : '') + '" data-city-identity="' + identity + '"><div class="city-card-top"><div><h3>' + esc(place.name) + '</h3><small>' + esc(place.region || place.admin1 || place.country || '') + '</small></div><button class="remove-city" data-remove="' + i + '" aria-label="Remove ' + esc(place.name) + '">×</button></div><div class="city-temp">' + temperature + '</div><div class="city-weather"><span class="weather-mini">' + icon + '</span><span>' + condition + '</span></div><div class="city-card-bottom"><span>H ' + high + '</span><span>L ' + low + '</span><button class="text-link" data-city-index="' + i + '">View forecast →</button></div><div class="city-mini-forecast">' + days + '</div></article>';
+      return '<article class="city-card ' + (active ? 'current' : '') + '" data-city-identity="' + esc(identity) + '"><div class="city-card-top"><div><h3>' + esc(place.name) + '</h3><small>' + esc(place.region || place.admin1 || place.country || '') + '</small></div><button class="remove-city" data-remove="' + i + '" aria-label="Remove ' + esc(place.name) + '">×</button></div><div class="city-temp">' + temperature + '</div><div class="city-weather"><span class="weather-mini">' + icon + '</span><span>' + condition + '</span></div><div class="city-card-bottom"><span>H ' + high + '</span><span>L ' + low + '</span><button class="text-link" data-city-index="' + i + '">View forecast →</button></div><div class="city-mini-forecast">' + days + '</div></article>';
     }).join('');
     content.innerHTML = '<div class="city-title-row">' + titleBlock('Saved cities', 'Keep an eye on the places that feel like home.', 'YOUR PLACES') + '<button class="outline-button" id="add-city">＋ Add city</button></div><div class="city-toolbar"><span class="muted">' + savedCities.length + (savedCities.length === 1 ? ' place saved' : ' places saved') + '</span></div><div class="city-cards">' + cards + '</div>';
     savedCities.forEach(place => loadCityCard(place));
