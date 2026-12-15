@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f8f4">
+  <meta name="description" content="Aether Weather — a thoughtful forecast for the days ahead.">
+  <title>Aether Weather — your forecast, in focus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Aether Weather home" data-page="home">
+        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4 35 12.5v15L20 36 5 27.5v-15L20 4Z"/><path d="M11 25.5 20 10l9 15.5M14.2 20h11.6"/></svg></span>
+        <span class="brand-name">aether<span>.</span><small>WEATHER, IN FOCUS</small></span>
+      </a>
+      <div class="side-label">YOUR WEATHER</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-page="home"><span class="nav-icon">◌</span>Overview</button>
+        <button class="nav-link" data-page="forecast"><span class="nav-icon">▥</span>Forecast</button>
+        <button class="nav-link" data-page="radar"><span class="nav-icon">◎</span>Radar map</button>
+        <button class="nav-link" data-page="planner"><span class="nav-icon">✳</span>AI planner<span class="nav-new">NEW</span></button>
+        <button class="nav-link" data-page="cities"><span class="nav-icon">⌖</span>Saved cities<span class="city-count" id="city-count">3</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="side-tip"><span class="tip-icon">✦</span><p>Make the most of your day.</p><span>Thoughtful forecasts, made for you.</span><button data-page="planner">Plan my day <b>↗</b></button></div>
+        <button class="profile-row"><span class="avatar">S</span><span class="profile-copy"><b>Sam Taylor</b><small>Free account</small></span><span class="more">···</span></button>
+      </div>
+    </aside>
+    <main class="workspace">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation">☰</button>
+        <div class="crumb"><span>Weather</span><b>/</b><strong id="crumb-page">Overview</strong></div>
+        <div class="top-actions">
+          <form class="search" id="search-form" role="search">
+            <span class="search-icon">⌕</span><input id="city-search" placeholder="Search city..." autocomplete="off" aria-label="Search for a city"><kbd>⌘ K</kbd>
+            <div class="search-results hidden" id="search-results"></div>
+          </form>
+          <div class="unit-toggle" aria-label="Temperature unit"><button class="selected" data-unit="F">°F</button><button data-unit="C">°C</button></div>
+          <button class="icon-button notification" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><i></i></button>
+          <span class="top-avatar">S</span>
+        </div>
+      </header>
+      <div class="page-content" id="page-content">
+        <section class="welcome-line"><div><div class="eyebrow" id="today-label">MONDAY, DECEMBER 15</div><h1 id="welcome-title">San Francisco, CA</h1><p class="muted"><span class="pin">⌖</span> A little sunshine goes a long way.</p></div><button class="outline-button" id="refresh-button"><span>↻</span> Refresh forecast</button></section>
+        <section class="hero-weather">
+          <div class="hero-top"><div><span class="live-dot"></span> CURRENT CONDITIONS <span class="hero-time" id="updated-time">Updated just now</span></div><button class="favorite-button" id="favorite-button" aria-label="Save this city">♡</button></div>
+          <div class="hero-main">
+            <div class="hero-copy"><div class="hero-location" id="hero-location">San Francisco, CA</div><div class="temperature-row"><span id="current-temp">68°</span><span class="weather-symbol sun-symbol" id="current-icon">☀</span></div><div class="condition" id="current-condition">Mostly sunny</div><div class="feels-like">Feels like <b id="feels-temp">70°</b> <span class="dot-separator">·</span> H: <b id="high-temp">72°</b> L: <b id="low-temp">55°</b></div></div>
+            <div class="sun-art" aria-hidden="true"><span class="sun-halo"></span><span class="sun-core"></span><span class="sun-cloud cloud-one"></span><span class="sun-cloud cloud-two"></span></div>
+          </div>
+          <div class="hero-stats">
+            <div class="hero-stat"><span class="stat-icon">⌁</span><span><small>WIND</small><b id="wind-stat">8 mph <i>↗</i></b></span></div>
+            <div class="hero-stat"><span class="stat-icon">◌</span><span><small>HUMIDITY</small><b id="humidity-stat">64%</b></span></div>
+            <div class="hero-stat"><span class="stat-icon">☂</span><span><small>PRECIPITATION</small><b id="rain-stat">10%</b></span></div>
+            <div class="hero-stat"><span class="stat-icon">☼</span><span><small>UV INDEX</small><b id="uv-stat">Moderate <em>4</em></b></span></div>
+          </div>
+        </section>
+        <section class="section-block hourly-section">
+          <div class="section-heading"><div><div class="eyebrow">THE DAY, HOUR BY HOUR</div><h2>Hourly trajectory</h2></div><button class="text-link" data-page="forecast">10-day forecast <span>↗</span></button></div>
+          <div class="hourly-card"><div class="hourly-list" id="hourly-list"></div><div class="hour-note"><span class="mini-spark">✦</span><span id="hour-note-text">The perfect afternoon to step outside.</span></div></div>
+        </section>
+        <section class="section-block lower-grid">
+          <article class="brief-card">
+            <div class="brief-head"><div class="brief-icon">✳</div><div><div class="eyebrow">AETHER INTELLIGENCE</div><h2>Your daily briefing</h2></div><button class="more-circle" data-page="planner" aria-label="Open daily planner">↗</button></div>
+            <p id="brief-copy">A beautiful day is taking shape. Take your lunch outside and enjoy mild sunshine through the afternoon.</p>
+            <div class="brief-tags"><span>✦ Great for a walk</span><span>◌ Light layers</span></div>
+            <button class="brief-cta" data-page="planner">Explore your day <span>→</span></button>
+          </article>
+          <article class="outlook-card">
+            <div class="section-heading compact"><div><div class="eyebrow">AT A GLANCE</div><h2>7-day outlook</h2></div><button class="more-circle" data-page="forecast" aria-label="See full forecast">↗</button></div>
+            <div class="week-list" id="week-list"></div>
+          </article>
+        </section>
+        <footer class="footer-line"><span>Weather data by Open-Meteo</span><span>Made for your everyday, <b>with aether.</b></span></footer>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>
