@@ -51,7 +51,7 @@ export class WeatherService {
       if (!response.ok) throw new Error('Open-Meteo returned HTTP ' + response.status);
       return await response.json();
     } catch (error) {
-      console.error('[WeatherService] Open-Meteo request failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('[WeatherService] Open-Meteo request failed.', error instanceof Error ? error.name : 'Unknown error');
       throw new ServiceUnavailableException('Live weather is temporarily unavailable. Please try again in a moment.');
     }
   }
