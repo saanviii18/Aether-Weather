@@ -27,6 +27,11 @@ async function bootstrap() {
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });
 
+  app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
+    next();
+  });
+
   if (production) app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   const windowMs = 15 * 60 * 1000;
@@ -35,8 +40,17 @@ async function bootstrap() {
   let lastCleanup = Date.now();
   app.use('/api', (request: Request, response: Response, next: NextFunction) => {
     const now = Date.now();
+    if (now - lastCleanup >= 60 * 1000) {
+      for (const [ip, entry] of buckets) if (entry.resetAt <= now) buckets.delete(ip);
+      lastCleanup = now;
+    }
     const key = request.ip || request.socket.remoteAddress || 'unknown';
     let bucket = buckets.get(key);
+    if (!bucket && buckets.size >= 5000) {
+      response.setHeader('Retry-After', '60');
+      response.status(503).json({ statusCode: 503, message: 'The weather service is busy. Please try again shortly.' });
+      return;
+    }
     if (!bucket || bucket.resetAt <= now) {
       bucket = { count: 0, resetAt: now + windowMs };
       buckets.set(key, bucket);
@@ -47,10 +61,6 @@ async function bootstrap() {
       return;
     }
     bucket.count += 1;
-    if (now - lastCleanup >= windowMs) {
-      for (const [ip, entry] of buckets) if (entry.resetAt <= now) buckets.delete(ip);
-      lastCleanup = now;
-    }
     next();
   });
 
