@@ -17,11 +17,14 @@
     77: ['Snow grains', '❄'], 80: ['Passing showers', '🌦'], 81: ['Showers', '🌧'], 82: ['Heavy showers', '🌧'],
     85: ['Snow showers', '🌨'], 86: ['Heavy snow showers', '🌨'], 95: ['Thunderstorms', '⛈'], 96: ['Thunder & hail', '⛈'], 99: ['Thunder & hail', '⛈']
   };
-  let unit = localStorage.getItem('aether-unit') || 'F';
+  const fahrenheitRegions = new Set(['US', 'BS', 'BZ', 'KY', 'PW', 'LR']);
+  const browserRegion = (navigator.language || '').split('-')[1]?.toUpperCase();
+  let unit = localStorage.getItem('aether-unit') || (fahrenheitRegions.has(browserRegion) ? 'F' : 'C');
   let currentPage = 'home';
   let currentWeather = null;
   const cityForecastCache = new Map();
   const cityForecastPending = new Map();
+  const reverseLocationCache = new Map();
   let currentPlace = defaults[2];
   let pendingAddCity = false;
   let savedCities = readSaved();
@@ -92,8 +95,24 @@
   function getBrowserPosition() {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) return reject(new Error('Location is not supported by this browser.'));
-      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 10000, maximumAge: 15 * 60 * 1000 });
+      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     });
+  }
+  async function reverseGeocode(latitude, longitude) {
+    const key = Math.round(latitude * 1000) + ',' + Math.round(longitude * 1000);
+    if (reverseLocationCache.has(key)) return reverseLocationCache.get(key);
+    try {
+      const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), localityLanguage: (navigator.language || 'en').split('-')[0] });
+      const response = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?' + params, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return null;
+      const data = await response.json();
+      const place = {
+        name: data.city || data.locality || data.principalSubdivision || 'Your location',
+        region: data.principalSubdivision || '', country: data.countryName || ''
+      };
+      reverseLocationCache.set(key, place);
+      return place;
+    } catch { return null; }
   }
   async function useMyLocation(showMessage = true) {
     let position;
@@ -103,8 +122,9 @@
       if (showMessage) say(error.code === 1 ? 'Allow location access in your browser to use this feature.' : 'Could not detect your location. Search for a city instead.');
       throw error;
     }
+    const placeName = await reverseGeocode(position.coords.latitude, position.coords.longitude);
     currentPlace = {
-      name: 'Your location', region: '', country: '',
+      name: placeName?.name || 'Your location', region: placeName?.region || '', country: placeName?.country || '',
       latitude: position.coords.latitude, longitude: position.coords.longitude,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'auto'
     };
