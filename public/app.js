@@ -69,12 +69,22 @@
     return place.name + (region ? ', ' + region : '');
   }
   async function fetchWeather(place) {
-    const params = place.latitude != null && place.longitude != null
-      ? new URLSearchParams({ lat: place.latitude, lon: place.longitude, q: locationName(place) })
-      : new URLSearchParams({ q: place.name });
-    const response = await fetch('/api/weather?' + params);
-    if (!response.ok) throw new Error((await response.json()).message || 'Weather could not be loaded');
-    currentWeather = await response.json();
+    const params = new URLSearchParams({
+      latitude: String(place.latitude), longitude: String(place.longitude), timezone: place.timezone || 'auto',
+      forecast_days: '10',
+      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m',
+      hourly: 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
+      temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch'
+    });
+    const response = await fetch('https://api.open-meteo.com/v1/forecast?' + params);
+    if (!response.ok) throw new Error('Weather data is temporarily unavailable. Please try again shortly.');
+    const data = await response.json();
+    currentWeather = {
+      location: { name: place.name, country: place.country || '', region: place.region || place.admin1 || '', latitude: place.latitude, longitude: place.longitude, timezone: data.timezone },
+      current: data.current, hourly: data.hourly, daily: data.daily,
+      units: { temperature: '°F', wind: 'mph', precipitation: 'in' }
+    };
     const loc = currentWeather.location;
     currentPlace = { ...place, ...loc };
     paint();
@@ -295,9 +305,11 @@
   async function findCities(query) {
     const box = $('#search-results');
     try {
-      const response = await fetch('/api/geocode?q=' + encodeURIComponent(query));
-      const places = await response.json();
+      const params = new URLSearchParams({ name: query, count: '8', language: 'en', format: 'json' });
+      const response = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + params);
       if (!response.ok) throw new Error('Search unavailable');
+      const data = await response.json();
+      const places = (data.results || []).map(p => ({ name: p.name, latitude: p.latitude, longitude: p.longitude, country: p.country, admin1: p.admin1, timezone: p.timezone }));
       box.innerHTML = places.map((p, i) => '<button class="search-result" data-search-place="' + i + '"><span>⌖</span><span><b>' + esc(p.name) + '</b><small>' + esc([p.admin1, p.country].filter(Boolean).join(', ')) + '</small></span></button>').join('') || '<div style="padding:12px;color:#8c9690;font-size:11px">No places found.</div>';
       box._places = places;
       box.classList.remove('hidden');
