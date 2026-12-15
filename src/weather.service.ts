@@ -48,10 +48,12 @@ export class WeatherService {
   private async fetchJson(url: string): Promise<any> {
     try {
       const response = await fetch(url, { headers: this.headers, signal: AbortSignal.timeout(12000) });
-      if (!response.ok) throw new Error('Weather provider returned ' + response.status);
+      if (!response.ok) throw new Error('Open-Meteo returned HTTP ' + response.status);
       return await response.json();
     } catch (error) {
+      console.error('[WeatherService] Open-Meteo request failed:', error instanceof Error ? error.message : 'Unknown error');
       throw new ServiceUnavailableException('Live weather is temporarily unavailable. Please try again in a moment.');
     }
   }
 }
+
