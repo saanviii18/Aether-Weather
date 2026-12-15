@@ -88,6 +88,11 @@
     if (currentPage === 'cities') paintCities();
     writeSaved();
   }
+  function paintUnavailable(page) {
+    if (page === 'home') return;
+    content.innerHTML = titleBlock(pages[page], 'This section is ready, but needs a weather update to fill in the details.', 'AETHER WEATHER') +
+      '<section class="panel" role="status" style="margin-top:18px;padding:24px"><h2 class="panel-title">Weather data is temporarily unavailable</h2><p class="muted">Check your connection, then try again. Your selected section will stay open.</p><button class="outline-button" id="refresh-button" style="margin-top:12px"><span>↻</span> Retry weather update</button></section>';
+  }
   function paintHome() {
     const d = currentWeather.current;
     const today = currentWeather.daily;
@@ -166,6 +171,7 @@
     $('#crumb-page').textContent = pages[page];
     content.innerHTML = page === 'home' ? homeMarkup : '<div class="page-placeholder"></div>';
     if (currentWeather) paint();
+    else paintUnavailable(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     $('#sidebar').classList.remove('open');
   }
@@ -380,3 +386,4 @@
   writeSaved();
   fetchWeather(defaults[2]).catch(error => { say(error.message); });
 })();
+
